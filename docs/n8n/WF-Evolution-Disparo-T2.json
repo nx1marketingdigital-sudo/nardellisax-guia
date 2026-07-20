@@ -1,0 +1,90 @@
+{
+  "name": "Íris (Evolution) — WF-Disparo-T2 (follow-up)",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": { "interval": [ { "field": "cronExpression", "expression": "0 10 * * 1-5" } ] }
+      },
+      "id": "trigger-t2e",
+      "name": "Todo dia útil 10h",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [0, 300]
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "documentId": { "__rl": true, "mode": "id", "value": "1ICZ9WsGZkolflk3NXPJfb41sHKJ8-yWEdula0NQjYn4" },
+        "sheetName": { "__rl": true, "mode": "list", "value": "gid=0", "cachedResultName": "(primeira aba — reconfirmar na UI)" },
+        "options": {}
+      },
+      "id": "sheets-read-t2e",
+      "name": "Ler tracker",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [220, 300],
+      "credentials": { "googleSheetsOAuth2Api": { "id": "PREENCHER", "name": "Google Sheets (Íris)" } }
+    },
+    {
+      "parameters": {
+        "jsCode": "// T2 (texto livre) para quem recebeu T1, NÃO respondeu, sem T2 ainda,\n// com número, sem opt-out e cujo Data_T2 já chegou (<= hoje).\nconst items = $input.all();\nconst iso = new Date().toISOString().slice(0,10);\nconst d3 = new Date(); let add = 0;\nwhile (add < 3) { d3.setDate(d3.getDate()+1); const wd = d3.getDay(); if (wd!==0 && wd!==6) add++; }\nconst dataT3 = d3.toISOString().slice(0,10);\nconst norm = (v) => String(v ?? '').trim().toLowerCase();\nconst first = (s) => String(s ?? '').trim().split(' ')[0];\nreturn items\n  .filter(i => {\n    const r = i.json;\n    const due = String(r['Data_T2'] ?? '').trim();\n    const dueOk = due === '' || due <= iso;\n    return norm(r['Status_T1']) === 'enviado'\n      && norm(r['Respondeu?']) !== 'sim'\n      && norm(r['Status_T2']) !== 'enviado'\n      && norm(r['Opt-out']) !== 'sim'\n      && String(r['WhatsApp'] ?? '').trim() !== ''\n      && dueOk;\n  })\n  .map(i => {\n    const nome = first(i.json['Lead']);\n    i.json.hoje = iso;\n    i.json.data_t3 = dataT3;\n    i.json.numero = String(i.json['WhatsApp']).replace(/\\D/g,'');\n    i.json.text = `Oi, ${nome}! A Íris de novo, do Alexandre Nardelli 🎷.\\n\\nPassei só pra saber se você chegou a ver meu recado sobre o método \\\"Aprenda a Ouvir\\\". Sem pressa nenhuma — só não queria te deixar de fora das vagas desta turma. Quer que eu te envie o guia gratuito?\\n\\n(Responda SAIR se não quiser mais mensagens.)`;\n    return i;\n  });"
+      },
+      "id": "filter-t2e",
+      "name": "Filtrar + montar texto T2",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [440, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://SEU-EVOLUTION/message/sendText/COLE_INSTANCIA",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": { "parameters": [ { "name": "Content-Type", "value": "application/json" } ] },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ number: $json.numero, text: $json.text }) }}",
+        "options": {}
+      },
+      "id": "send-t2e",
+      "name": "Enviar T2 (Evolution)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [660, 300],
+      "credentials": { "httpHeaderAuth": { "id": "PREENCHER", "name": "Evolution API (apikey)" } }
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": { "__rl": true, "mode": "id", "value": "1ICZ9WsGZkolflk3NXPJfb41sHKJ8-yWEdula0NQjYn4" },
+        "sheetName": { "__rl": true, "mode": "list", "value": "gid=0", "cachedResultName": "(primeira aba — reconfirmar na UI)" },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Lead": "={{ $json.Lead }}",
+            "Status_T2": "enviado",
+            "Prox_Acao": "T3 (opcional)",
+            "Data_T3": "={{ $json.data_t3 }}"
+          },
+          "matchingColumns": ["Lead"]
+        },
+        "options": {}
+      },
+      "id": "sheets-update-t2e",
+      "name": "Marcar T2 enviado",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [880, 300],
+      "credentials": { "googleSheetsOAuth2Api": { "id": "PREENCHER", "name": "Google Sheets (Íris)" } }
+    }
+  ],
+  "connections": {
+    "Todo dia útil 10h": { "main": [[{ "node": "Ler tracker", "type": "main", "index": 0 }]] },
+    "Ler tracker": { "main": [[{ "node": "Filtrar + montar texto T2", "type": "main", "index": 0 }]] },
+    "Filtrar + montar texto T2": { "main": [[{ "node": "Enviar T2 (Evolution)", "type": "main", "index": 0 }]] },
+    "Enviar T2 (Evolution)": { "main": [[{ "node": "Marcar T2 enviado", "type": "main", "index": 0 }]] }
+  },
+  "settings": { "executionOrder": "v1" }
+}

@@ -1,0 +1,91 @@
+{
+  "name": "Íris (Evolution) — WF-Disparo-T1 (leads sem IG)",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": { "interval": [ { "field": "cronExpression", "expression": "0 9 * * 1-5" } ] }
+      },
+      "id": "trigger-t1e",
+      "name": "Todo dia útil 09h",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [0, 300]
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "documentId": { "__rl": true, "mode": "id", "value": "1ICZ9WsGZkolflk3NXPJfb41sHKJ8-yWEdula0NQjYn4" },
+        "sheetName": { "__rl": true, "mode": "list", "value": "gid=0", "cachedResultName": "(primeira aba — reconfirmar na UI)" },
+        "options": {}
+      },
+      "id": "sheets-read-t1e",
+      "name": "Ler tracker",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [220, 300],
+      "credentials": { "googleSheetsOAuth2Api": { "id": "PREENCHER", "name": "Google Sheets (Íris)" } }
+    },
+    {
+      "parameters": {
+        "jsCode": "// T1 (texto livre) para leads SEM Instagram, pendentes, com número e sem opt-out.\nconst items = $input.all();\nconst iso = new Date().toISOString().slice(0,10);\nconst d2 = new Date(); let add = 0;\nwhile (add < 2) { d2.setDate(d2.getDate()+1); const wd = d2.getDay(); if (wd!==0 && wd!==6) add++; }\nconst dataT2 = d2.toISOString().slice(0,10);\nconst norm = (v) => String(v ?? '').trim().toLowerCase();\nconst first = (s) => String(s ?? '').trim().split(' ')[0];\nreturn items\n  .filter(i => norm(i.json['IG?']) === 'não'\n    && norm(i.json['Status_T1']) === 'pendente'\n    && norm(i.json['Opt-out']) !== 'sim'\n    && String(i.json['WhatsApp'] ?? '').trim() !== '')\n  .map(i => {\n    const nome = first(i.json['Lead']);\n    i.json.hoje = iso;\n    i.json.data_t2 = dataT2;\n    i.json.numero = String(i.json['WhatsApp']).replace(/\\D/g,'');\n    i.json.text = `Oi, ${nome}! Aqui é a Íris, assistente do Alexandre Nardelli 🎷 (saxofonista e musicoterapeuta).\\n\\nO Alexandre está abrindo poucas vagas para quem quer aprender a tocar sax começando pelo ouvido, não pela decoreba. Posso te enviar o guia gratuito \\\"Aprenda a Ouvir\\\" para você sentir o método?\\n\\n(Se preferir não receber mensagens, é só responder SAIR.)`;\n    return i;\n  });"
+      },
+      "id": "filter-t1e",
+      "name": "Filtrar + montar texto T1",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [440, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://SEU-EVOLUTION/message/sendText/COLE_INSTANCIA",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": { "parameters": [ { "name": "Content-Type", "value": "application/json" } ] },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ number: $json.numero, text: $json.text }) }}",
+        "options": {}
+      },
+      "id": "send-t1e",
+      "name": "Enviar T1 (Evolution)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [660, 300],
+      "credentials": { "httpHeaderAuth": { "id": "PREENCHER", "name": "Evolution API (apikey)" } }
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": { "__rl": true, "mode": "id", "value": "1ICZ9WsGZkolflk3NXPJfb41sHKJ8-yWEdula0NQjYn4" },
+        "sheetName": { "__rl": true, "mode": "list", "value": "gid=0", "cachedResultName": "(primeira aba — reconfirmar na UI)" },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Lead": "={{ $json.Lead }}",
+            "Status_T1": "enviado",
+            "Data_T1": "={{ $json.hoje }}",
+            "Prox_Acao": "T2 (conferir resposta antes)",
+            "Data_T2": "={{ $json.data_t2 }}"
+          },
+          "matchingColumns": ["Lead"]
+        },
+        "options": {}
+      },
+      "id": "sheets-update-t1e",
+      "name": "Marcar T1 enviado",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [880, 300],
+      "credentials": { "googleSheetsOAuth2Api": { "id": "PREENCHER", "name": "Google Sheets (Íris)" } }
+    }
+  ],
+  "connections": {
+    "Todo dia útil 09h": { "main": [[{ "node": "Ler tracker", "type": "main", "index": 0 }]] },
+    "Ler tracker": { "main": [[{ "node": "Filtrar + montar texto T1", "type": "main", "index": 0 }]] },
+    "Filtrar + montar texto T1": { "main": [[{ "node": "Enviar T1 (Evolution)", "type": "main", "index": 0 }]] },
+    "Enviar T1 (Evolution)": { "main": [[{ "node": "Marcar T1 enviado", "type": "main", "index": 0 }]] }
+  },
+  "settings": { "executionOrder": "v1" }
+}

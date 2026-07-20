@@ -1,14 +1,37 @@
 # Workflows n8n da Íris — como importar e finalizar
 
-Três workflows prontos para importar no n8n. Eles usam a **WhatsApp Cloud API** (via nó
-HTTP → Graph API, para o payload ficar explícito) e o **tracker no Google Sheets** como
-fonte de verdade.
+Há **duas variantes** — escolha UMA conforme o canal:
+
+- **Cloud API oficial** (`WF-Disparo-*` / `WF-Webhook-Respostas`) → runbook `runbook-whatsapp-iris.md`.
+  Número dedicado à API, templates aprovados, sem risco de ban.
+- **Evolution API / número particular** (`WF-Evolution-*`) → runbook `whatsapp-particular-evolution.md`.
+  Chip dedicado com QR, texto livre, risco de ban (não-oficial).
+
+Ambas usam o **tracker no Google Sheets** como fonte de verdade (ID já pré-preenchido nos nós).
+
+## Variante A — Cloud API oficial (via HTTP → Graph API)
 
 | Arquivo | O que faz | Gatilho |
 |---------|-----------|---------|
 | `WF-Disparo-T1.json` | Dispara o T1 para leads **sem IG** ainda pendentes (Jovino, Passos Martins) | Cron, dia útil 09h |
 | `WF-Disparo-T2.json` | Dispara o T2 para quem recebeu T1, **não** respondeu e cujo `Data_T2` já chegou | Cron, dia útil 10h |
 | `WF-Webhook-Respostas.json` | Verifica o webhook da Meta (GET) e marca `Respondeu? = sim` / opt-out (POST) | Webhook `iris-wa` |
+
+## Variante B — Evolution API (número particular, texto livre)
+
+| Arquivo | O que faz | Gatilho |
+|---------|-----------|---------|
+| `WF-Evolution-Disparo-T1.json` | T1 em **texto livre** para leads sem IG | Cron, dia útil 09h |
+| `WF-Evolution-Disparo-T2.json` | T2 em texto livre para quem não respondeu | Cron, dia útil 10h |
+| `WF-Evolution-Webhook-Respostas.json` | Recebe `MESSAGES_UPSERT` da Evolution e marca `Respondeu?`/opt-out | Webhook `iris-evolution` |
+
+> Na variante B, os textos já estão prontos dentro dos nós de código (sem template Meta).
+> Finalize: credencial **Header Auth** (`apikey`), URL da Evolution e nome da instância (`iris`).
+> Detalhes no runbook `whatsapp-particular-evolution.md`.
+
+---
+
+## (Variante A) Detalhes
 
 > ⚙️ O ID do tracker já vem preenchido: `1ICZ9WsGZkolflk3NXPJfb41sHKJ8-yWEdula0NQjYn4`
 > ([abrir planilha](https://docs.google.com/spreadsheets/d/1ICZ9WsGZkolflk3NXPJfb41sHKJ8-yWEdula0NQjYn4/edit)).

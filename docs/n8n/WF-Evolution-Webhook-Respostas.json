@@ -1,0 +1,59 @@
+{
+  "name": "Íris (Evolution) — WF-Webhook-Respostas",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "iris-evolution",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "webhook-evo",
+      "name": "Evolution MESSAGES_UPSERT",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [0, 300],
+      "webhookId": "iris-evolution"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Parseia o evento messages.upsert da Evolution API.\nconst items = $input.all();\nconst out = [];\nfor (const it of items) {\n  const b = it.json.body || it.json;\n  const data = b.data || {};\n  const key = data.key || {};\n  if (key.fromMe) continue;                 // ignora o que a própria Íris enviou\n  const jid = String(key.remoteJid || '');\n  if (jid.includes('@g.us')) continue;       // ignora grupos\n  const from = jid.split('@')[0];\n  const msg = data.message || {};\n  const text = msg.conversation\n    || (msg.extendedTextMessage && msg.extendedTextMessage.text)\n    || (msg.buttonsResponseMessage && msg.buttonsResponseMessage.selectedDisplayText)\n    || '';\n  if (!from) continue;\n  const optout = /^(sair|pare|parar|stop|descadastrar)$/i.test(String(text).trim());\n  out.push({ json: { from, text, optout, agora: new Date().toISOString() } });\n}\nreturn out;"
+      },
+      "id": "parse-evo",
+      "name": "Parsear mensagem",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [240, 300]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": { "__rl": true, "mode": "id", "value": "1ICZ9WsGZkolflk3NXPJfb41sHKJ8-yWEdula0NQjYn4" },
+        "sheetName": { "__rl": true, "mode": "list", "value": "gid=0", "cachedResultName": "(primeira aba — reconfirmar na UI)" },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "WhatsApp": "={{ $json.from }}",
+            "Respondeu?": "sim",
+            "Data_Resposta": "={{ $json.agora }}",
+            "Opt-out": "={{ $json.optout ? 'sim' : 'não' }}",
+            "Prox_Acao": "={{ $json.optout ? 'NÃO CONTATAR (opt-out)' : 'HUMANO' }}"
+          },
+          "matchingColumns": ["WhatsApp"]
+        },
+        "options": {}
+      },
+      "id": "sheets-update-evo",
+      "name": "Marcar respondeu / opt-out",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [480, 300],
+      "credentials": { "googleSheetsOAuth2Api": { "id": "PREENCHER", "name": "Google Sheets (Íris)" } }
+    }
+  ],
+  "connections": {
+    "Evolution MESSAGES_UPSERT": { "main": [[{ "node": "Parsear mensagem", "type": "main", "index": 0 }]] },
+    "Parsear mensagem": { "main": [[{ "node": "Marcar respondeu / opt-out", "type": "main", "index": 0 }]] }
+  },
+  "settings": { "executionOrder": "v1" }
+}
