@@ -1,0 +1,122 @@
+{
+  "name": "Íris — WF-Disparo-T2 (follow-up)",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            { "field": "cronExpression", "expression": "0 10 * * 1-5" }
+          ]
+        }
+      },
+      "id": "trigger-t2",
+      "name": "Todo dia útil 10h",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [0, 300]
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "1ICZ9WsGZkolflk3NXPJfb41sHKJ8-yWEdula0NQjYn4"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gid=0",
+          "cachedResultName": "(primeira aba — reconfirmar na UI)"
+        },
+        "options": {}
+      },
+      "id": "sheets-read-t2",
+      "name": "Ler tracker",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [220, 300],
+      "credentials": {
+        "googleSheetsOAuth2Api": { "id": "PREENCHER", "name": "Google Sheets (Íris)" }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// T2 sai para quem recebeu T1, NÃO respondeu, ainda não recebeu T2,\n// tem número, sem opt-out e cujo Data_T2 já chegou (<= hoje).\nconst items = $input.all();\nconst iso = new Date().toISOString().slice(0,10);\nconst d3 = new Date(); let add = 0;\nwhile (add < 3) { d3.setDate(d3.getDate()+1); const wd = d3.getDay(); if (wd!==0 && wd!==6) add++; }\nconst dataT3 = d3.toISOString().slice(0,10);\nconst norm = (v) => String(v ?? '').trim().toLowerCase();\nreturn items\n  .filter(i => {\n    const r = i.json;\n    const due = String(r['Data_T2'] ?? '').trim();\n    const dueOk = due === '' || due <= iso;\n    return norm(r['Status_T1']) === 'enviado'\n      && norm(r['Respondeu?']) !== 'sim'\n      && norm(r['Status_T2']) !== 'enviado'\n      && norm(r['Opt-out']) !== 'sim'\n      && String(r['WhatsApp'] ?? '').trim() !== ''\n      && dueOk;\n  })\n  .map(i => { i.json.hoje = iso; i.json.data_t3 = dataT3; return i; });"
+      },
+      "id": "filter-t2",
+      "name": "Filtrar elegíveis a T2",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [440, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://graph.facebook.com/v21.0/COLE_PHONE_NUMBER_ID/messages",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "whatsAppApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "Content-Type", "value": "application/json" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ messaging_product: 'whatsapp', to: String($json.WhatsApp).replace(/\\D/g,''), type: 'template', template: { name: 'iris_t2_followup', language: { code: 'pt_BR' }, components: [ { type: 'body', parameters: [ { type: 'text', text: String($json.Lead).trim().split(' ')[0] } ] } ] } }) }}",
+        "options": {}
+      },
+      "id": "send-t2",
+      "name": "Enviar template T2",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [660, 300],
+      "credentials": {
+        "whatsAppApi": { "id": "PREENCHER", "name": "WhatsApp Cloud (Íris)" }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "1ICZ9WsGZkolflk3NXPJfb41sHKJ8-yWEdula0NQjYn4"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gid=0",
+          "cachedResultName": "(primeira aba — reconfirmar na UI)"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Lead": "={{ $json.Lead }}",
+            "Status_T2": "enviado",
+            "Prox_Acao": "T3 (opcional)",
+            "Data_T3": "={{ $json.data_t3 }}"
+          },
+          "matchingColumns": ["Lead"]
+        },
+        "options": {}
+      },
+      "id": "sheets-update-t2",
+      "name": "Marcar T2 enviado",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [880, 300],
+      "credentials": {
+        "googleSheetsOAuth2Api": { "id": "PREENCHER", "name": "Google Sheets (Íris)" }
+      }
+    }
+  ],
+  "connections": {
+    "Todo dia útil 10h": { "main": [[{ "node": "Ler tracker", "type": "main", "index": 0 }]] },
+    "Ler tracker": { "main": [[{ "node": "Filtrar elegíveis a T2", "type": "main", "index": 0 }]] },
+    "Filtrar elegíveis a T2": { "main": [[{ "node": "Enviar template T2", "type": "main", "index": 0 }]] },
+    "Enviar template T2": { "main": [[{ "node": "Marcar T2 enviado", "type": "main", "index": 0 }]] }
+  },
+  "settings": { "executionOrder": "v1" }
+}

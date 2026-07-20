@@ -1,0 +1,97 @@
+{
+  "name": "Íris — WF-Webhook-Respostas (captura respostas e pausa cadência)",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "GET",
+        "path": "iris-wa",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "webhook-get",
+      "name": "Meta verify (GET)",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [0, 160],
+      "webhookId": "iris-wa"
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "={{ $json.query['hub.verify_token'] === 'iris_verify_2026' ? $json.query['hub.challenge'] : 'forbidden' }}",
+        "options": {}
+      },
+      "id": "respond-challenge",
+      "name": "Responder hub.challenge",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [240, 160]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "iris-wa",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "webhook-post",
+      "name": "Mensagens recebidas (POST)",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [0, 420],
+      "webhookId": "iris-wa"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Extrai remetente + texto de cada mensagem recebida do WhatsApp Cloud.\nconst items = $input.all();\nconst out = [];\nfor (const it of items) {\n  const body = it.json.body || it.json;\n  const entry = (body.entry || [])[0] || {};\n  const change = (entry.changes || [])[0] || {};\n  const value = change.value || {};\n  const msgs = value.messages || [];\n  for (const msg of msgs) {\n    const from = msg.from;\n    let text = '';\n    if (msg.text) text = msg.text.body;\n    else if (msg.button) text = msg.button.text;\n    else if (msg.interactive) text = JSON.stringify(msg.interactive);\n    else text = msg.type || '';\n    const optout = /^(sair|pare|parar|stop|descadastrar)$/i.test(String(text).trim());\n    out.push({ json: { from, text, optout, agora: new Date().toISOString() } });\n  }\n}\nreturn out;"
+      },
+      "id": "parse-msg",
+      "name": "Parsear mensagem",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [240, 420]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "1ICZ9WsGZkolflk3NXPJfb41sHKJ8-yWEdula0NQjYn4"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gid=0",
+          "cachedResultName": "(primeira aba — reconfirmar na UI)"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "WhatsApp": "={{ $json.from }}",
+            "Respondeu?": "sim",
+            "Data_Resposta": "={{ $json.agora }}",
+            "Opt-out": "={{ $json.optout ? 'sim' : 'não' }}",
+            "Prox_Acao": "={{ $json.optout ? 'NÃO CONTATAR (opt-out)' : 'HUMANO' }}"
+          },
+          "matchingColumns": ["WhatsApp"]
+        },
+        "options": {}
+      },
+      "id": "sheets-update-resp",
+      "name": "Marcar respondeu / opt-out",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [480, 420],
+      "credentials": {
+        "googleSheetsOAuth2Api": { "id": "PREENCHER", "name": "Google Sheets (Íris)" }
+      }
+    }
+  ],
+  "connections": {
+    "Meta verify (GET)": { "main": [[{ "node": "Responder hub.challenge", "type": "main", "index": 0 }]] },
+    "Mensagens recebidas (POST)": { "main": [[{ "node": "Parsear mensagem", "type": "main", "index": 0 }]] },
+    "Parsear mensagem": { "main": [[{ "node": "Marcar respondeu / opt-out", "type": "main", "index": 0 }]] }
+  },
+  "settings": { "executionOrder": "v1" }
+}

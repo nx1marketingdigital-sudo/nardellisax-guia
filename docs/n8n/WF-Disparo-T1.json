@@ -1,0 +1,123 @@
+{
+  "name": "Íris — WF-Disparo-T1 (prospecção WhatsApp, leads sem IG)",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            { "field": "cronExpression", "expression": "0 9 * * 1-5" }
+          ]
+        }
+      },
+      "id": "trigger-t1",
+      "name": "Todo dia útil 09h",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [0, 300]
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "1ICZ9WsGZkolflk3NXPJfb41sHKJ8-yWEdula0NQjYn4"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gid=0",
+          "cachedResultName": "(primeira aba — reconfirmar na UI)"
+        },
+        "options": {}
+      },
+      "id": "sheets-read-t1",
+      "name": "Ler tracker",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [220, 300],
+      "credentials": {
+        "googleSheetsOAuth2Api": { "id": "PREENCHER", "name": "Google Sheets (Íris)" }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// T1 sai só para leads SEM Instagram, ainda pendentes, com número e sem opt-out.\nconst items = $input.all();\nconst iso = new Date().toISOString().slice(0,10);\nconst d2 = new Date(); let add = 0;\nwhile (add < 2) { d2.setDate(d2.getDate()+1); const wd = d2.getDay(); if (wd!==0 && wd!==6) add++; }\nconst dataT2 = d2.toISOString().slice(0,10);\nconst norm = (v) => String(v ?? '').trim().toLowerCase();\nreturn items\n  .filter(i => norm(i.json['IG?']) === 'não'\n    && norm(i.json['Status_T1']) === 'pendente'\n    && norm(i.json['Opt-out']) !== 'sim'\n    && String(i.json['WhatsApp'] ?? '').trim() !== '')\n  .map(i => { i.json.hoje = iso; i.json.data_t2 = dataT2; return i; });"
+      },
+      "id": "filter-t1",
+      "name": "Filtrar elegíveis a T1",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [440, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://graph.facebook.com/v21.0/COLE_PHONE_NUMBER_ID/messages",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "whatsAppApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "Content-Type", "value": "application/json" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ messaging_product: 'whatsapp', to: String($json.WhatsApp).replace(/\\D/g,''), type: 'template', template: { name: 'iris_t1_prospeccao', language: { code: 'pt_BR' }, components: [ { type: 'body', parameters: [ { type: 'text', text: String($json.Lead).trim().split(' ')[0] } ] } ] } }) }}",
+        "options": {}
+      },
+      "id": "send-t1",
+      "name": "Enviar template T1",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [660, 300],
+      "credentials": {
+        "whatsAppApi": { "id": "PREENCHER", "name": "WhatsApp Cloud (Íris)" }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "1ICZ9WsGZkolflk3NXPJfb41sHKJ8-yWEdula0NQjYn4"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gid=0",
+          "cachedResultName": "(primeira aba — reconfirmar na UI)"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Lead": "={{ $json.Lead }}",
+            "Status_T1": "enviado",
+            "Data_T1": "={{ $json.hoje }}",
+            "Prox_Acao": "T2 (conferir resposta antes)",
+            "Data_T2": "={{ $json.data_t2 }}"
+          },
+          "matchingColumns": ["Lead"]
+        },
+        "options": {}
+      },
+      "id": "sheets-update-t1",
+      "name": "Marcar T1 enviado",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [880, 300],
+      "credentials": {
+        "googleSheetsOAuth2Api": { "id": "PREENCHER", "name": "Google Sheets (Íris)" }
+      }
+    }
+  ],
+  "connections": {
+    "Todo dia útil 09h": { "main": [[{ "node": "Ler tracker", "type": "main", "index": 0 }]] },
+    "Ler tracker": { "main": [[{ "node": "Filtrar elegíveis a T1", "type": "main", "index": 0 }]] },
+    "Filtrar elegíveis a T1": { "main": [[{ "node": "Enviar template T1", "type": "main", "index": 0 }]] },
+    "Enviar template T1": { "main": [[{ "node": "Marcar T1 enviado", "type": "main", "index": 0 }]] }
+  },
+  "settings": { "executionOrder": "v1" }
+}
